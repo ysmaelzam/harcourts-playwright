@@ -1,0 +1,42 @@
+#!/bin/sh
+set -eu
+cd "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+usage() {
+  printf '%s\n' './qa build' './qa smoke --repeat 3' './qa login --env staging [--base-url URL]' \
+    './qa run HDIG-5448 --env staging [--repeat 3] [--base-url URL]' './qa report' './qa stop'
+}
+case "${1:-help}" in
+  help|--help)
+    usage
+    exit 0
+    ;;
+esac
+mkdir -p results .auth
+chmod 700 .auth
+export QA_UID="$(id -u)"
+export QA_GID="$(id -g)"
+case "$1" in
+  build)
+    docker compose build runner browser
+    ;;
+  smoke|run)
+    docker compose run --rm --build runner "$@"
+    ;;
+  login)
+    docker compose --profile desktop up -d --build --wait desktop
+    trap 'docker compose --profile desktop stop desktop >/dev/null' EXIT
+    docker compose run --rm --no-deps --build \
+      -e PW_TEST_CONNECT_WS_ENDPOINT=ws://desktop:3000/playwright runner "$@"
+    ;;
+  report)
+    docker compose --profile report up -d --build report
+    printf '%s\n' 'Report viewer: http://127.0.0.1:9323 (or your QA_REPORT_PORT override)'
+    ;;
+  stop)
+    docker compose --profile desktop --profile report down
+    ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
+esac

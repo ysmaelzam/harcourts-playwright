@@ -1,0 +1,81 @@
+name: harcourts-browser-tests
+
+x-runner: &runner
+  image: harcourts-browser-tests-runner:1.65.0
+  build:
+    context: .
+    dockerfile: docker/runner.Dockerfile
+  init: true
+  user: "${QA_UID:-1000}:${QA_GID:-1000}"
+  environment:
+    PW_TEST_CONNECT_WS_ENDPOINT: ws://browser:3000/playwright
+    QA_BASE_URL: ${QA_BASE_URL:-}
+    QA_STAGING_URL: ${QA_STAGING_URL:-https://tokyo.cloudhi.io}
+    QA_LOCAL_URL: ${QA_LOCAL_URL:-http://host.docker.internal:4200}
+    QA_DESKTOP_PORT: ${QA_DESKTOP_PORT:-7900}
+  extra_hosts:
+    - host.docker.internal:host-gateway
+  volumes:
+    - ./results:/results
+    - ./.auth:/auth
+    - ${JIRA_ROOT:-../Volumes/_JIRA}:/tickets:ro
+  tmpfs:
+    - /tmp:mode=1777
+
+services:
+  browser:
+    image: harcourts-browser-tests-browser:1.65.0
+    build:
+      context: .
+      dockerfile: docker/browser.Dockerfile
+    init: true
+    shm_size: 1gb
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    expose:
+      - "3000"
+    healthcheck:
+      test: [CMD, node, /opt/browser/scripts/browser-health.cjs]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+      start_period: 5s
+
+  runner:
+    <<: *runner
+    depends_on:
+      browser:
+        condition: service_healthy
+    command: [smoke]
+
+  desktop:
+    image: harcourts-browser-tests-browser:1.65.0
+    build:
+      context: .
+      dockerfile: docker/browser.Dockerfile
+    profiles: [desktop]
+    init: true
+    shm_size: 1gb
+    environment:
+      QA_DESKTOP: "1"
+      DISPLAY: :99
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    ports:
+      - "127.0.0.1:${QA_DESKTOP_PORT:-7900}:7900"
+    expose:
+      - "3000"
+    healthcheck:
+      test: [CMD, node, /opt/browser/scripts/browser-health.cjs]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+      start_period: 5s
+
+  report:
+    <<: *runner
+    profiles: [report]
+    entrypoint: [node, /opt/qa/node_modules/playwright/cli.js]
+    command: [show-report, /results/latest/playwright-report, --host, 0.0.0.0, --port, "9323"]
+    ports:
+      - "127.0.0.1:${QA_REPORT_PORT:-9323}:9323"

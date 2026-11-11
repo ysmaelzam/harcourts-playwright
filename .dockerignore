@@ -1,0 +1,14 @@
+**
+!package.json
+!package-lock.json
+!playwright.config.ts
+!docker/
+!docker/**
+!bin/
+!bin/**
+!scripts/
+!scripts/**
+!smoke/
+!smoke/**
+!examples/
+!examples/**
