@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ticket_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+cd "${ticket_dir}/../.."
+
+export JIRA_ROOT=./tickets
+export QA_UID="$(id -u)"
+export QA_GID="$(id -g)"
+local_compose="${HARCOURTS_LOCAL_COMPOSE:-/local/docker-compose.yml}"
+pages_fixture="$(mktemp /tmp/hdig-4662-qa-pages-XXXXXXXX.json)"
+trap 'unlink "${pages_fixture}"' EXIT
+mkdir -p results/HDIG-4662
+log="results/HDIG-4662/local-cms-$(date -u +%Y%m%dT%H%M%SZ).log"
+
+docker compose -f "${local_compose}" exec -T local_tokyo_api php \
+  < "${ticket_dir}/local-cms.php" > "${pages_fixture}" \
+  2> >(tee "${log}" >&2)
+
+docker compose -f compose.yml -f "${ticket_dir}/compose.local-app.yml" run --rm \
+  -v "${pages_fixture}:/run/hdig-4662-pages.json:ro" runner \
+  run HDIG-4662 --env local --base-url http://local_gateway:4200 "$@"

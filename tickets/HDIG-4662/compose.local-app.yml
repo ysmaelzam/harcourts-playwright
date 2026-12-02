@@ -1,0 +1,9 @@
+services:
+  browser:
+    networks: [default, local-app]
+  runner:
+    networks: [default, local-app]
+networks:
+  local-app:
+    external: true
+    name: gnetwork
