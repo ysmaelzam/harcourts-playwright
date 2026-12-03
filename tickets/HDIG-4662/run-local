@@ -14,8 +14,11 @@ mkdir -p results/HDIG-4662
 log="results/HDIG-4662/local-cms-$(date -u +%Y%m%dT%H%M%SZ).log"
 
 docker compose -f "${local_compose}" exec -T local_tokyo_api php \
+  < "${ticket_dir}/backfill-privacy-versions.php" 2>&1 | tee "${log}"
+
+docker compose -f "${local_compose}" exec -T local_tokyo_api php \
   < "${ticket_dir}/local-cms.php" > "${pages_fixture}" \
-  2> >(tee "${log}" >&2)
+  2> >(tee -a "${log}" >&2)
 
 docker compose -f compose.yml -f "${ticket_dir}/compose.local-app.yml" run --rm \
   -v "${pages_fixture}:/run/hdig-4662-pages.json:ro" runner \

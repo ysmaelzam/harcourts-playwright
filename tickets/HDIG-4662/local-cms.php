@@ -33,7 +33,12 @@ try {
         DB::table('team_members')->where(['onboarded'=>0,'is_active'=>1])->exists()) {
         throw new RuntimeException('Other onboarding is pending');
     }
-    $previous = Office::where('uuid','256fd2bc-a565-459d-ab17-c80fece07e59')->firstOrFail();
+    $previous = Office::where(['onboarded' => 1, 'corporate' => 0])
+        ->whereHas('domains', fn ($query) => $query->where('domains.code', 'harcourts'))
+        ->whereHas('locale', fn ($query) => $query->where('code', 'au'))
+        ->whereHas('officeType', fn ($query) => $query->where('name', 'basic'))
+        ->whereIn('id', DB::table('pages')->select('office_id')->whereNull('deleted_at'))
+        ->orderBy('id')->firstOrFail();
     $existingPages = DB::table('pages')->where('office_id', $previous->id)->orderBy('id');
     $before = $existingPages->get()->toJson();
     $domain = $previous->domains()->where('code','harcourts')->firstOrFail();
@@ -43,7 +48,7 @@ try {
     Auth::setUser($actor);
     $result = app(OfficeController::class)->store(Request::create('/api/offices','POST',[
         'name' => 'HDIG 4662 Rollback Check', 'email'=>'office@example.test', 'slug'=>$slug,
-        'locale_id'=>$previous->locale->uuid,'office_type_uuid'=>$previous->type->uuid,'domain_ids'=>[$domain->uuid]
+        'locale_id'=>$previous->locale->uuid,'office_type_uuid'=>$previous->officeType->uuid,'domain_ids'=>[$domain->uuid]
     ]));
     if ($result->getStatusCode() !== 200) {
         throw new RuntimeException('Office creation returned '.$result->getStatusCode());
